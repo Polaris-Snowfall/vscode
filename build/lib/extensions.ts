@@ -481,7 +481,10 @@ export function packageCopilotExtensionStream(disableMangle: boolean): Stream {
 	);
 
 	const productionDependencies = getProductionDependencies('extensions/copilot');
-	const dependenciesSrc = productionDependencies.map(d => path.relative(root, d)).map(d => [`${d}/**`, `!${d}/**/{test,tests}/**`]).flat();
+	// `npm ls --parseable` reports platform-native separators; on win32 hosts the
+	// resulting backslashes are parsed as glob escape characters and the patterns
+	// match nothing, so the extension would be packaged without node_modules.
+	const dependenciesSrc = productionDependencies.map(d => path.relative(root, d).replace(/\\/g, '/')).map(d => [`${d}/**`, `!${d}/**/{test,tests}/**`]).flat();
 
 	return es.merge(
 		localExtensionsStream,
