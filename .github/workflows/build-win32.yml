@@ -1,0 +1,68 @@
+name: Build Windows Release
+
+# 触发方式：
+# 1. 推送形如 v* 的标签（例如 v1.135.0-pasteguard.1）——构建并自动发布 GitHub Release
+# 2. Actions 页面手动 Run workflow——只构建并上传 Artifacts，不发布 Release
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  win32-x64:
+    # 必须固定 windows-2022：build/npm/preinstall.ts 只接受 VS2019/2022 工具链，
+    # windows-2025 镜像自带 VS2026 会导致 "Invalid C/C++ Compiler Toolchain" 失败
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (from .nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install dependencies
+        # 原生模块（node-pty、spdlog、kerberos 等）在这一步用 runner 自带的
+        # Visual Studio C++ 工具链编译为 Windows 二进制。
+        run: npm ci
+
+      - name: Package VSCode-win32-x64 folder
+        # 从源码打包（esbuild 打包客户端 + 编译内置扩展 + 组装 Electron win32），
+        # 输出到仓库同级目录 ..\VSCode-win32-x64
+        run: npm run gulp -- vscode-win32-x64
+
+      - name: Bundle inno updater
+        # 拷贝 tools\inno_updater.exe 并用 rcedit 写入图标（code.iss 的 tools\* 源依赖此步）
+        run: npm run gulp -- vscode-win32-x64-inno-updater
+
+      - name: Build user setup installer (exe)
+        # 未传 --sign，Inno 脚本中的 SignTool 不启用，产出未签名安装程序
+        run: npm run gulp -- vscode-win32-x64-user-setup
+
+      - name: Create portable zip
+        shell: pwsh
+        run: Compress-Archive -Path ..\VSCode-win32-x64\* -DestinationPath .build\VSCode-win32-x64-portable.zip -CompressionLevel Fastest
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-win32-x64
+          path: |
+            .build/win32-x64/user-setup/*.exe
+            .build/VSCode-win32-x64-portable.zip
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            .build/win32-x64/user-setup/*.exe
+            .build/VSCode-win32-x64-portable.zip
+          generate_release_notes: true

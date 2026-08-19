@@ -219,6 +219,9 @@ import './contrib/preferences/browser/preferencesSearch.js';
 // Performance
 import './contrib/performance/browser/performance.contribution.js';
 
+// Paste Guard
+import './contrib/pasteGuard/browser/pasteGuard.contribution.js';
+
 // Notebook
 import './contrib/notebook/browser/notebook.contribution.js';
 
