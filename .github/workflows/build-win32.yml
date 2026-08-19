@@ -14,7 +14,9 @@ permissions:
 
 jobs:
   win32-x64:
-    runs-on: windows-latest
+    # 必须固定 windows-2022：build/npm/preinstall.ts 只接受 VS2019/2022 工具链，
+    # windows-2025 镜像自带 VS2026 会导致 "Invalid C/C++ Compiler Toolchain" 失败
+    runs-on: windows-2022
     timeout-minutes: 240
     steps:
       - name: Checkout
@@ -45,7 +47,7 @@ jobs:
 
       - name: Create portable zip
         shell: pwsh
-        run: Compress-Archive -Path ..\VSCode-win32-x64\* -DestinationPath .build\VSCode-win32-x64-portable.zip -CompressionLevel Optimal
+        run: Compress-Archive -Path ..\VSCode-win32-x64\* -DestinationPath .build\VSCode-win32-x64-portable.zip -CompressionLevel Fastest
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
