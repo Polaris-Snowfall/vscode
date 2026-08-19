@@ -1,0 +1,45 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+.paste-guard-dialog .paste-guard-preview {
+	margin-top: 8px;
+}
+
+.paste-guard-dialog .paste-guard-preview-toggle {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 0;
+	border: none;
+	background: none;
+	color: var(--vscode-textLink-foreground);
+	cursor: pointer;
+	font-size: inherit;
+	font-family: inherit;
+}
+
+.paste-guard-dialog .paste-guard-preview-toggle:hover {
+	text-decoration: underline;
+}
+
+.paste-guard-dialog .paste-guard-preview-toggle-icon {
+	display: inline-block;
+}
+
+.paste-guard-dialog .paste-guard-preview-content {
+	margin: 6px 0 0 0;
+	padding: 6px 8px;
+	max-height: 200px;
+	max-width: 420px;
+	overflow: auto;
+	white-space: pre-wrap;
+	word-break: break-all;
+	user-select: text;
+	font-family: var(--monaco-monospace-font);
+	font-size: 11px;
+	background: var(--vscode-textCodeBlock-background);
+	border: 1px solid var(--vscode-widget-border, transparent);
+	border-radius: 4px;
+}

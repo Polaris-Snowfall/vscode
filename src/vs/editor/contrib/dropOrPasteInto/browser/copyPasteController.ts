@@ -10,7 +10,7 @@ import { CancellationToken, CancellationTokenSource } from '../../../../base/com
 import { createStringDataTransferItem, IReadonlyVSDataTransfer, matchesMimeType, UriList, VSDataTransfer } from '../../../../base/common/dataTransfer.js';
 import { isCancellationError } from '../../../../base/common/errors.js';
 import { HierarchicalKind } from '../../../../base/common/hierarchicalKind.js';
-import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { Mimes } from '../../../../base/common/mime.js';
 import { upcast } from '../../../../base/common/types.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
@@ -74,6 +74,41 @@ export type PastePreference =
 interface CopyOperation {
 	readonly providerMimeTypes: readonly string[];
 	readonly operation: CancelablePromise<IReadonlyVSDataTransfer | undefined>;
+}
+
+/**
+ * A listener that is notified synchronously whenever a copy or cut happens in a
+ * code editor, before the data is written to the system clipboard.
+ */
+export type EditorCopyListener = (editor: ICodeEditor, e: IClipboardCopyEvent) => void;
+
+/**
+ * An interceptor that runs before a paste is applied in a code editor.
+ * Returning `false` cancels the paste entirely.
+ */
+export type EditorPasteInterceptor = (editor: ICodeEditor, e: IClipboardPasteEvent) => boolean | Promise<boolean>;
+
+const editorCopyListeners: EditorCopyListener[] = [];
+const editorPasteInterceptors: EditorPasteInterceptor[] = [];
+
+export function registerEditorCopyListener(listener: EditorCopyListener): IDisposable {
+	editorCopyListeners.push(listener);
+	return toDisposable(() => {
+		const index = editorCopyListeners.indexOf(listener);
+		if (index >= 0) {
+			editorCopyListeners.splice(index, 1);
+		}
+	});
+}
+
+export function registerEditorPasteInterceptor(interceptor: EditorPasteInterceptor): IDisposable {
+	editorPasteInterceptors.push(interceptor);
+	return toDisposable(() => {
+		const index = editorPasteInterceptors.indexOf(interceptor);
+		if (index >= 0) {
+			editorPasteInterceptors.splice(index, 1);
+		}
+	});
 }
 
 export class CopyPasteController extends Disposable implements IEditorContribution {
@@ -172,6 +207,10 @@ export class CopyPasteController extends Disposable implements IEditorContributi
 			return;
 		}
 
+		for (const listener of editorCopyListeners) {
+			listener(this._editor, e);
+		}
+
 		// Explicitly clear the clipboard internal state.
 		// This is needed because on web, the browser clipboard is faked out using an in-memory store.
 		// This means the resources clipboard is not properly updated when copying from the editor.
@@ -236,11 +275,36 @@ export class CopyPasteController extends Disposable implements IEditorContributi
 			return;
 		}
 
+		// Materialize everything needed from the DOM event synchronously: the DOM
+		// clipboard data is only reliably readable while the paste event is being
+		// dispatched, but paste interceptors may be async (e.g. showing a dialog).
 		const dataTransfer = e.toExternalVSDataTransfer();
 		if (!dataTransfer) {
 			return;
 		}
 		dataTransfer.delete(vscodeClipboardMime);
+		const metadata = this.fetchCopyMetadata(e);
+
+		for (const interceptor of editorPasteInterceptors) {
+			let decision: boolean | Promise<boolean>;
+			try {
+				decision = interceptor(this._editor, e);
+			} catch (err) {
+				this._logService.error('CopyPasteController#handlePaste paste interceptor threw', err);
+				continue;
+			}
+			if (decision instanceof Promise) {
+				// An async interceptor defers the paste: prevent the editor's default
+				// paste handling synchronously and only continue once it allows it.
+				e.setHandled();
+				if (!await decision) {
+					return;
+				}
+			} else if (!decision) {
+				e.setHandled();
+				return;
+			}
+		}
 
 		MessageController.get(this._editor)?.closeMessage();
 		this._currentPasteOperation?.cancel();
@@ -259,8 +323,7 @@ export class CopyPasteController extends Disposable implements IEditorContributi
 			return;
 		}
 
-		const metadata = this.fetchCopyMetadata(e);
-		this._logService.trace('CopyPasteController#handlePaste with metadata : ', metadata?.id, ' and text.length : ', e.clipboardData.getData('text/plain').length);
+		this._logService.trace('CopyPasteController#handlePaste with metadata : ', metadata?.id, ' and text.length : ', e.text.length);
 
 		const fileTypes = Array.from(e.clipboardData.files).map(file => file.type);
 
