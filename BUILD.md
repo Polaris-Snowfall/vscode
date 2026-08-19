@@ -86,6 +86,7 @@ npm run watch          # 增量编译，保持运行
 | `npm ci` 卡在 node-gyp / kerberos | 确认已装 VS Build Tools 的 C++ 工作负载；kerberos 失败不影响核心功能（可重试） |
 | gulp 任务报内存不足 | 已内置 `--max-old-space-size=8192`；仍失败则关闭其他程序后重试 |
 | 杀软误报 `rg.exe` / `Code - OSS.exe` | 未签名产物的常见现象，加白名单即可 |
+| 打包日志出现 `[prepareBuiltInCopilotRipgrepShim] ... skipping ripgrep shim` 警告 | 上游打包管线在 Windows 宿主编译内置 Copilot 扩展时可能漏拷其 `node_modules`（反斜杠 glob 缺陷；官方 CI 走 VSIX 不经此路径）。本分支已改为告警跳过，不影响编辑器与粘贴管控功能；如需完整的 Copilot 聊天扩展，先确认 `extensions\copilot\node_modules\@github\copilot\sdk` 存在再重新打包 |
 | 想改品牌名/图标 | 改 `product.json` 的 `nameShort`/`nameLong` 与 `resources\win32\code.ico` 后重新打包 |
 
 ## 验证构建产物中的粘贴管控
