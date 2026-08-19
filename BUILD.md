@@ -84,6 +84,9 @@ npm run watch          # 增量编译，保持运行
 | 问题 | 处理 |
 | --- | --- |
 | `npm ci` 卡在 node-gyp / kerberos | 确认已装 VS Build Tools 的 C++ 工作负载；kerberos 失败不影响核心功能（可重试） |
+| node-gyp 下载 Electron 头文件报 `ECONNRESET` / TLS 断开 | electronjs.org 在国内常被重置。把仓库根目录 `.npmrc` 的 `disturl` 改为镜像：`disturl="https://npmmirror.com/mirrors/electron/"`（`target` 保持不变），并设 `$env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"` 后重跑 `npm ci`；有代理则直接 `$env:HTTPS_PROXY` 亦可 |
+| `npm ci` 报 node 版本不符 | 必须使用 `.nvmrc` 指定的 Node v24.18.0（nvm-windows：`nvm install 24.18.0 && nvm use 24.18.0`）；其自带 npm 11.x 满足 `<12` 的要求 |
+| `EBUSY` / `EPERM` 删除 node_modules 失败 | 关掉正在运行的 Code - OSS 实例、编辑器和占用目录的资源管理器窗口；把源码目录加入 Defender/杀软排除列表；删 `node_modules` 后重跑 |
 | gulp 任务报内存不足 | 已内置 `--max-old-space-size=8192`；仍失败则关闭其他程序后重试 |
 | 杀软误报 `rg.exe` / `Code - OSS.exe` | 未签名产物的常见现象，加白名单即可 |
 | 打包日志出现 `[prepareBuiltInCopilotRipgrepShim] ... skipping ripgrep shim` 警告 | 上游打包管线在 Windows 宿主编译内置 Copilot 扩展时可能漏拷其 `node_modules`（反斜杠 glob 缺陷；官方 CI 走 VSIX 不经此路径）。本分支已改为告警跳过，不影响编辑器与粘贴管控功能；如需完整的 Copilot 聊天扩展，先确认 `extensions\copilot\node_modules\@github\copilot\sdk` 存在再重新打包 |
