@@ -533,10 +533,53 @@ function packageTask(type: string, platform: string, arch: string, sourceFolderN
 	};
 }
 
+let resolvedSigntool: string | undefined | null = null;
+
+/**
+ * Resolves signtool.exe: first from PATH (Microsoft CI agents), then from the
+ * newest installed Windows SDK under Windows Kits (e.g. GitHub-hosted runners,
+ * local dev machines). Returns undefined when the SDK is unavailable.
+ */
+function resolveSigntool(): string | undefined {
+	if (resolvedSigntool !== null) {
+		return resolvedSigntool;
+	}
+	resolvedSigntool = undefined;
+	const pathEnv = process.env.PATH ?? process.env.Path ?? '';
+	for (const dir of pathEnv.split(path.delimiter)) {
+		const candidate = path.join(dir, 'signtool.exe');
+		if (fs.existsSync(candidate)) {
+			return resolvedSigntool = candidate;
+		}
+	}
+	const programFiles = process.env['ProgramFiles(x86)'] ?? process.env['ProgramFiles'];
+	if (programFiles) {
+		const kitsBin = path.join(programFiles, 'Windows Kits', '10', 'bin');
+		try {
+			const versions = fs.readdirSync(kitsBin).filter(v => /^10\.\d+\./.test(v)).sort().reverse();
+			for (const version of versions) {
+				const candidate = path.join(kitsBin, version, 'x64', 'signtool.exe');
+				if (fs.existsSync(candidate)) {
+					return resolvedSigntool = candidate;
+				}
+			}
+		} catch {
+			// Windows Kits not installed
+		}
+	}
+	return undefined;
+}
+
 function hasAuthenticodeSignature(filePath: string): Promise<boolean> {
+	const signtool = resolveSigntool();
+	if (!signtool) {
+		// Without the SDK nothing can be stripped anyway; unsigned fork builds
+		// simply proceed with rcedit, which invalidates any stale signature.
+		return Promise.resolve(false);
+	}
 	return new Promise((resolve, reject) => {
-		const proc = cp.spawn('signtool.exe', ['verify', '/pa', filePath]);
-		proc.on('error', reject);
+		const proc = cp.spawn(signtool, ['verify', '/pa', filePath]);
+		proc.on('error', err => (err as NodeJS.ErrnoException).code === 'ENOENT' ? resolve(false) : reject(err));
 		proc.on('exit', code => resolve(code === 0));
 	});
 }
@@ -549,7 +592,7 @@ async function stripAuthenticodeSignature(filePath: string): Promise<void> {
 		return;
 	}
 	await new Promise<void>((resolve, reject) => {
-		const proc = cp.spawn('signtool.exe', ['remove', '/s', filePath]);
+		const proc = cp.spawn(resolveSigntool()!, ['remove', '/s', filePath]);
 		let out = '';
 		proc.stdout?.on('data', chunk => out += chunk.toString());
 		proc.stderr?.on('data', chunk => out += chunk.toString());
